@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "second-brain-mcp",
-  "account_id": "337de6b8e4de301a53ecae0c06afcc72",
+  "account_id": "ce71e3258cead73358e0e86cadce8c1e",
   "main": "src/index.ts",
   "compatibility_date": "2026-06-11",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
@@ -12,27 +12,27 @@
   // subscription created by scripts/setup.sh (Artifacts `pushed` events).
   "ai": { "binding": "AI" },
   // semantic index: 1024 dimensions (bge-m3), cosine
-  "vectorize": [{ "binding": "VECTORS", "index_name": "second-brain" }],
+  "vectorize": [{ "binding": "VECTORS", "index_name": "second-brain-mcp" }],
   // invocation logs would record request URLs, and /authorize and /callback query strings carry OAuth codes and state
   // the Artifacts repository that holds the notes; a staging deploy points at a scratch repo
-  "vars": { "PUBLIC_URL": "https://second-brain-mcp.yudiganeko.workers.dev", "OWNER_GITHUB_ID": "42354260", "GITHUB_CLIENT_ID": "Ov23liHbglhKscajvd3A", "NOTES_REPO": "notes", "VECTORIZE_INDEX": "second-brain", "CF_ACCOUNT_ID": "337de6b8e4de301a53ecae0c06afcc72" },
-  "artifacts": [{ "binding": "ARTIFACTS", "namespace": "second-brain" }],
+  "vars": { "PUBLIC_URL": "https://second-brain-mcp.jean-rodriguesjrf.workers.dev", "OWNER_GITHUB_ID": "193557089", "GITHUB_CLIENT_ID": "Ov23licdjowRQKn7xkH0", "NOTES_REPO": "notes", "VECTORIZE_INDEX": "second-brain-mcp", "CF_ACCOUNT_ID": "ce71e3258cead73358e0e86cadce8c1e" },
+  "artifacts": [{ "binding": "ARTIFACTS", "namespace": "second-brain-mcp" }],
   "durable_objects": { "bindings": [{ "name": "WRITER", "class_name": "RepoWriter" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RepoWriter"] }],
   // index manifest and alerts (ADR 010); schema in migrations/
-  "d1_databases": [{ "binding": "DB", "database_name": "second-brain", "database_id": "cf1f9133-d4cb-4836-b90a-1fcfee05d836", "migrations_dir": "migrations" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "second-brain-mcp", "database_id": "9f384f2d-4270-480b-a344-1abb821dedae", "migrations_dir": "migrations" }],
   // indexing (ADR 009): the consumer is the only index writer, one message at a time
   "queues": {
-    "producers": [{ "binding": "INDEX_JOBS", "queue": "index-jobs" }],
+    "producers": [{ "binding": "INDEX_JOBS", "queue": "second-brain-mcp-index-jobs" }],
     "consumers": [
-      { "queue": "index-jobs", "max_batch_size": 10, "max_concurrency": 1, "max_retries": 5, "dead_letter_queue": "index-jobs-dlq" },
-      { "queue": "index-jobs-dlq", "max_batch_size": 10, "max_concurrency": 1, "max_retries": 3 }
+      { "queue": "second-brain-mcp-index-jobs", "max_batch_size": 10, "max_concurrency": 1, "max_retries": 5, "dead_letter_queue": "second-brain-mcp-index-jobs-dlq" },
+      { "queue": "second-brain-mcp-index-jobs-dlq", "max_batch_size": 10, "max_concurrency": 1, "max_retries": 3 }
     ]
   },
   // reconciliation (ADR 009): daily at 04:00 UTC, or on demand through /admin/reconcile
-  "workflows": [{ "name": "reconcile", "binding": "RECONCILE", "class_name": "Reconcile", "schedules": ["0 4 * * *"] }],
+  "workflows": [{ "name": "second-brain-mcp-reconcile", "binding": "RECONCILE", "class_name": "Reconcile", "schedules": ["0 4 * * *"] }],
   // OAuth clients, grants and tokens (ADR 011); tokens and secrets stored as hashes by the library
-  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "465c1e0d7b48470ba697d591c693eb72" }],
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "d34c061a3d85415784a33f4838b3506e" }],
   // daily OAuth cleanup (purgeExpiredData), after the 04:00 reconciliation
   "triggers": { "crons": ["30 4 * * *"] },
   "observability": { "enabled": true, "logs": { "invocation_logs": false } }
