@@ -36,3 +36,18 @@ export async function listNotes(artifacts: Artifacts, prefix = ""): Promise<stri
   await walk(head.treeHash, "");
   return out.sort();
 }
+
+export type Change = { when: number; subject: string };
+
+/** The latest commits on main, newest first: when (Unix seconds) and the subject line (e.g. "write: estudos/x.md"). */
+export async function recentChanges(artifacts: Artifacts, limit = 20, offset = 0): Promise<Change[]> {
+  using repo = await artifacts.get(repoName());
+  const log = await repo.log({ ref: BRANCH, limit, offset });
+  return log.map((c) => ({ when: c.committedAt, subject: c.message.split("\n")[0] }));
+}
+
+/** One line per change: "2026-12-09 14:03 · write: revisoes/csirt.md", time in Brasília. */
+export function formatChanges(changes: Change[]): string {
+  const fmt = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return changes.map((c) => `${fmt.format(new Date(c.when * 1000))} · ${c.subject}`).join("\n");
+}

@@ -176,6 +176,7 @@ describe("consent and sign-in", () => {
     const byName = Object.fromEntries((JSON.parse(body).result.tools as any[]).map((t) => [t.name, t.annotations]));
     expect(byName.read_note).toMatchObject({ readOnlyHint: true, openWorldHint: false });
     expect(byName.search_notes).toMatchObject({ readOnlyHint: true });
+    expect(byName.recent_changes).toMatchObject({ readOnlyHint: true });
     expect(byName.save_idea).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     expect(byName.delete_note).toMatchObject({ destructiveHint: true, idempotentHint: true });
     const grant = (await listGrants()).find((g) => g.clientId === clientId)!;
