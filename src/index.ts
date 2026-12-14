@@ -1,4 +1,4 @@
-// Yudi's second brain as a remote MCP server.
+// Jean's second brain as a remote MCP server (fork of YudiG12/second-brain-mcp, MIT).
 // Cloudflare Artifacts (repo "notes") stores the notes: the source of truth, with full Git history (ADR 007).
 // Reads go through the binding; writes go through one Durable Object per repository (ADR 008).
 // Vectorize is only an index on top, rebuildable at any time.
@@ -19,7 +19,7 @@ const SEMANTIC_FLOOR = 0.3;
 import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
 import { auditEntries, clientOf, span } from "./lib/audit";
 import { authorize, callback } from "./auth/github";
-import { listNotes, readNote } from "./notes-store";
+import { formatChanges, listNotes, readNote, recentChanges } from "./notes-store";
 import type { Operation, WriteResult } from "./writer/types";
 import { noteVersion } from "./writer/version";
 
@@ -142,7 +142,7 @@ function createServer() {
 
   server.registerTool(
     "list_notes",
-    { annotations: READ, description: "Lists the notes in Yudi's second brain (Markdown file paths, e.g. ideias/..., projetos/..., decisoes/...).", inputSchema: { prefix: z.string().optional() } },
+    { annotations: READ, description: "Lists the notes in Jean's second brain (Markdown file paths, e.g. estudos/..., projetos/..., carreira/..., revisoes/..., ideias/...).", inputSchema: { prefix: z.string().optional() } },
     async ({ prefix }) => text((await listNotes(E.ARTIFACTS, prefix ?? "")).join("\n") || "No notes."),
   );
 
@@ -156,6 +156,16 @@ function createServer() {
       // the version goes in its own block, so an agent rewriting the note doesn't copy it into the content
       return { content: [{ type: "text" as const, text: body }, { type: "text" as const, text: `version: ${await noteVersion(body)}` }] };
     },
+  );
+
+  server.registerTool(
+    "recent_changes",
+    {
+      annotations: READ,
+      description: "Lists the latest changes to the notes, newest first: date and time (Brasília), what was done and which note. Use it to answer what was saved or studied lately, or to find an old topic by when it was written.",
+      inputSchema: { limit: z.number().int().min(1).max(100).optional(), offset: z.number().int().min(0).optional() },
+    },
+    async ({ limit, offset }) => text(formatChanges(await recentChanges(E.ARTIFACTS, limit ?? 20, offset ?? 0)) || "No changes yet."),
   );
 
   server.registerTool(
