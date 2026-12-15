@@ -22,6 +22,7 @@ import { authorize, callback } from "./auth/github";
 import { formatChanges, listNotes, readNote, recentChanges } from "./notes-store";
 import type { Operation, WriteResult } from "./writer/types";
 import { noteVersion } from "./writer/version";
+import { webCallback, webPages, type WebDeps } from "./web/pages";
 
 export { RepoWriter } from "./writer/durable";
 export { Reconcile } from "./reconcile/workflow";
@@ -123,6 +124,26 @@ async function write(op: Operation, done: string) {
   return describe(await runOp(op), op, done);
 }
 
+// ---------- Search (shared by search_notes and the web viewer) ----------
+
+/** Keyword (D1 FTS5) and meaning (Vectorize) fused by rank; each half degrades on its own. Null when both fail. */
+async function hybridSearch(query: string, limit: number) {
+  const fts = buildFtsQuery(query);
+  const [keyword, semantic] = await Promise.all([
+    (fts
+      ? E.DB.prepare("SELECT path, seq, text FROM chunks_fts WHERE chunks_fts MATCH ? ORDER BY bm25(chunks_fts) LIMIT 50").bind(fts).all<Hit>().then((r) => r.results)
+      : Promise.resolve([] as Hit[])
+    ).catch((e) => (console.error(JSON.stringify({ keywordSearchFailed: String(e) })), null)),
+    (async () => {
+      const [q] = await embedder().embed([query]);
+      const res = await E.VECTORS.query(q, { topK: 50, returnMetadata: "all" });
+      return semanticHits(res.matches, SEMANTIC_FLOOR);
+    })().catch((e) => (console.error(JSON.stringify({ semanticSearchFailed: String(e) })), null)),
+  ]);
+  if (keyword === null && semantic === null) return null;
+  return { results: fuse(keyword ?? [], semantic ?? [], limit), keywordDown: keyword === null, semanticDown: semantic === null };
+}
+
 // ---------- MCP tools ----------
 
 // MCP tool annotations: hints the client may use (Claude Code runs read-only calls in parallel and retries
@@ -175,24 +196,11 @@ function createServer() {
       inputSchema: { query: z.string(), limit: z.number().int().min(1).max(20).optional() },
     },
     async ({ query, limit }) => {
-      const fts = buildFtsQuery(query);
-      // each half degrades on its own: one failing still returns the other, and says so
-      const [keyword, semantic] = await Promise.all([
-        (fts
-          ? E.DB.prepare("SELECT path, seq, text FROM chunks_fts WHERE chunks_fts MATCH ? ORDER BY bm25(chunks_fts) LIMIT 50").bind(fts).all<Hit>().then((r) => r.results)
-          : Promise.resolve([] as Hit[])
-        ).catch((e) => (console.error(JSON.stringify({ keywordSearchFailed: String(e) })), null)),
-        (async () => {
-          const [q] = await embedder().embed([query]);
-          const res = await E.VECTORS.query(q, { topK: 50, returnMetadata: "all" });
-          return semanticHits(res.matches, SEMANTIC_FLOOR);
-        })().catch((e) => (console.error(JSON.stringify({ semanticSearchFailed: String(e) })), null)),
-      ]);
-      if (keyword === null && semantic === null) return fail("Search is unavailable right now. Try again in a moment.");
-      const results = fuse(keyword ?? [], semantic ?? [], limit ?? 10);
+      const found = await hybridSearch(query, limit ?? 10);
+      if (!found) return fail("Search is unavailable right now. Try again in a moment.");
+      const { results, keywordDown, semanticDown } = found;
       const lines = results.map((r) => `${r.path} (${r.matched})\n${r.text.slice(0, 400)}`);
-      const note =
-        semantic === null ? "\n\n(semantic search unavailable right now: keyword results only)" : keyword === null ? "\n\n(keyword search unavailable right now: semantic results only)" : "";
+      const note = semanticDown ? "\n\n(semantic search unavailable right now: keyword results only)" : keywordDown ? "\n\n(keyword search unavailable right now: semantic results only)" : "";
       return text((lines.join("\n\n---\n\n") || "Nothing found.") + note);
     },
   );
@@ -267,6 +275,18 @@ async function hasBearer(request: Request, secret: string) {
   return crypto.subtle.timingSafeEqual(given, expected);
 }
 
+function webDeps(envArg: Env): WebDeps {
+  return {
+    list: () => listNotes(envArg.ARTIFACTS),
+    read: (path) => readNote(envArg.ARTIFACTS, path),
+    search: async (query) => {
+      const found = await hybridSearch(query, 20);
+      return found && { hits: found.results, partial: found.keywordDown || found.semanticDown };
+    },
+    changes: (limit, offset) => recentChanges(envArg.ARTIFACTS, limit, offset),
+  };
+}
+
 /** Everything that isn't OAuth plumbing or the OAuth-protected /mcp (see the export at the bottom). */
 const app = {
   async fetch(request: Request, envArg: Env, ctx: ExecutionContext) {
@@ -275,6 +295,10 @@ const app = {
     // MCP client sign-in (ADR 011): consent page, then GitHub, then the owner check
     if (url.pathname === "/authorize") return authorize(request, envArg);
     if (url.pathname === "/callback" && request.method === "GET") return callback(request, envArg);
+
+    // web viewer (read-only, its own GitHub sign-in): /notas and its callback
+    if (url.pathname === "/callback/notas" && request.method === "GET") return webCallback(request, envArg);
+    if (url.pathname === "/notas" || url.pathname.startsWith("/notas/")) return webPages(request, envArg, webDeps(envArg));
 
     // a 1-hour READ token for the notes repo, for the optional read-only mirror (scripts/mirror.sh, ADR 014).
     // Read-only, so a leaked secret can't push around the Durable Object; and it can't reach the admin routes (#39).
