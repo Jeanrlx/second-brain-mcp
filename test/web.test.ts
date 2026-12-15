@@ -133,3 +133,34 @@ describe("/notas pages", () => {
     expect(res.headers.getSetCookie().find((c) => c.startsWith("__Host-sb_web="))).toMatch(/Max-Age=0/);
   });
 });
+
+describe("aulas (lessons) on the site", () => {
+  const note = "# Security+: Criptografia e PKI\n\nPromessa: como a Ana manda um arquivo.\n\n## Perguntas (com respostas)\n\n1. Com qual chave o Carlos assina? **A privada dele.**\n2. O que a assinatura não dá? **Confidencialidade.**\n\n## Arquivo\n\n- Página: https://claude.ai/artifact/YaWMknAFytKaP3v2EoXv6F\n";
+
+  it("finds the lesson page link only on claude.ai artifacts", async () => {
+    const { lessonLink } = await import("../src/web/pages");
+    expect(lessonLink(note)).toBe("https://claude.ai/artifact/YaWMknAFytKaP3v2EoXv6F");
+    expect(lessonLink("veja https://evil.com/artifact/x")).toBeNull();
+    expect(lessonLink("sem link")).toBeNull();
+  });
+
+  it("builds a lesson card that opens the page and the summary", async () => {
+    const { lessonCard } = await import("../src/web/pages");
+    const card = lessonCard("estudos/geral/securityplus-criptografia-pki.md", note)!;
+    expect(card).toContain("Security+: Criptografia e PKI");
+    expect(card).toContain('href="https://claude.ai/artifact/YaWMknAFytKaP3v2EoXv6F"');
+    expect(card).toContain('rel="noopener noreferrer"');
+    expect(card).toContain('href="/notas/ver/estudos/geral/securityplus-criptografia-pki.md"');
+    expect(card).toContain("geral");
+    expect(lessonCard("estudos/x.md", "# Sem aula")).toBeNull();
+  });
+
+  it("hides the answers of the questions behind a click, only in the questions section", async () => {
+    const { hideAnswers } = await import("../src/web/pages");
+    const html = renderMarkdown(note + "\n## Outra\n\n- item **negrito**\n", "estudos/geral/x.md");
+    const out = hideAnswers(html);
+    expect(out).toContain("<details><summary>Ver resposta</summary><strong>A privada dele.</strong></details>");
+    expect(out.match(/<details>/g)?.length).toBe(2);
+    expect(out).toContain("<li>item <strong>negrito</strong></li>"); // other sections untouched
+  });
+});
