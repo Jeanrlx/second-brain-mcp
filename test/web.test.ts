@@ -27,7 +27,7 @@ describe("markdown rendering", () => {
     const out = renderMarkdown("oi <script>alert(1)</script> <img src=x onerror=alert(1)>", "a.md");
     expect(out).not.toContain("<script");
     expect(out).not.toContain("<img");
-    expect(out).toContain("&lt;script&gt;");
+    expect(out).toContain("&#60;script&#62;");
   });
 
   it("turns links between notes into viewer links, relative to the note", () => {
@@ -104,7 +104,7 @@ describe("/notas pages", () => {
     expect(res.status).toBe(200);
     const page = await res.text();
     expect(page).toContain('href="/notas/ver/projetos/acmecorp.md"');
-    expect(page).toContain("&lt;b&gt;Maria");
+    expect(page).toContain("&#60;b&#62;Maria");
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(res.headers.get("Content-Security-Policy")).toContain("script-src 'none'");
     expect(res.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");

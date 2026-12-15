@@ -1,6 +1,6 @@
 > **Baseado em [YudiG12/second-brain-mcp](https://github.com/YudiG12/second-brain-mcp) (MIT).** Projeto original de Yudi Ganeko; veja [LICENSE](LICENSE).
 
-> **Neste fork:** ferramenta `recent_changes` (as últimas mudanças nas notas, com data e hora de Brasília) e backup das notas num repositório privado do GitHub, feito por um GitHub Action que usa o `HOOK_SECRET` (só leitura).
+> **Neste fork:** ferramenta `recent_changes` (as últimas mudanças nas notas, com data e hora de Brasília) backup das notas num repositório privado do GitHub, feito por um GitHub Action que usa o `HOOK_SECRET` (só leitura), e uma página web só de leitura em `/notas` (lista, busca, notas formatadas e mudanças recentes), com login do GitHub restrito ao dono.
 
 <p align="center"><a href="https://www.youtube.com/@yudiganeko"><img src="docs/assets/banner.png" alt="Second Brain MCP: your Markdown notes in every AI client. A project by Yudi Ganeko" width="100%"></a></p>
 
