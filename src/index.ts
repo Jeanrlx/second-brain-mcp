@@ -22,7 +22,7 @@ import { authorize, callback } from "./auth/github";
 import { formatChanges, listNotes, readNote, recentChanges } from "./notes-store";
 import type { Operation, WriteResult } from "./writer/types";
 import { noteVersion } from "./writer/version";
-import { webCallback, webPages, type WebDeps } from "./web/pages";
+import { WEB_STATE, webCallback, webPages, type WebDeps } from "./web/pages";
 
 export { RepoWriter } from "./writer/durable";
 export { Reconcile } from "./reconcile/workflow";
@@ -294,10 +294,11 @@ const app = {
 
     // MCP client sign-in (ADR 011): consent page, then GitHub, then the owner check
     if (url.pathname === "/authorize") return authorize(request, envArg);
-    if (url.pathname === "/callback" && request.method === "GET") return callback(request, envArg);
+    // one registered callback for both sign-ins: the web viewer's state starts with "notas_"
+    if (url.pathname === "/callback" && request.method === "GET")
+      return (url.searchParams.get("state") ?? "").startsWith(WEB_STATE) ? webCallback(request, envArg) : callback(request, envArg);
 
-    // web viewer (read-only, its own GitHub sign-in): /notas and its callback
-    if (url.pathname === "/callback/notas" && request.method === "GET") return webCallback(request, envArg);
+    // web viewer (read-only, its own GitHub sign-in)
     if (url.pathname === "/notas" || url.pathname.startsWith("/notas/")) return webPages(request, envArg, webDeps(envArg));
 
     // a 1-hour READ token for the notes repo, for the optional read-only mirror (scripts/mirror.sh, ADR 014).

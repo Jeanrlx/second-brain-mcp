@@ -1,5 +1,5 @@
 // Web viewer: read-only pages at /notas for the owner, signed in with GitHub (same OAuth app as the MCP
-// sign-in, callback /callback/notas, a subpath GitHub accepts for the registered /callback). Nothing here
+// sign-in; GitHub OAuth apps accept only the registered /callback, so the web flow returns there with a "notas_" state). Nothing here
 // writes: every change still goes through the MCP tools (ADR 014).
 import { checkPath } from "../lib/notes";
 import { esc, renderMarkdown } from "./render";
@@ -15,6 +15,8 @@ export type WebDeps = {
 };
 
 const SESSION = "__Host-sb_web";
+/** Prefix of the web sign-in state: /callback sends these to webCallback, every other state to the MCP sign-in. */
+export const WEB_STATE = "notas_";
 const PENDING = "__Host-sb_oauth";
 
 // The copy button's script, the page's only script, allowed by its hash (no inline or remote scripts).
@@ -112,12 +114,12 @@ async function s256(verifier: string) {
 const text = (msg: string, status: number) => new Response(msg, { status, headers: { "Content-Type": "text/plain; charset=utf-8", ...SECURITY } });
 
 async function startSignIn(req: Request, env: WebEnv) {
-  const state = crypto.randomUUID().replace(/-/g, "");
+  const state = WEB_STATE + crypto.randomUUID().replace(/-/g, "");
   const verifier = (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, "");
   const gh = new URL("https://github.com/login/oauth/authorize");
   gh.search = new URLSearchParams({
     client_id: env.GITHUB_CLIENT_ID,
-    redirect_uri: new URL("/callback/notas", req.url).toString(),
+    redirect_uri: new URL("/callback", req.url).toString(),
     state,
     scope: "", // identity only
     code_challenge: await s256(verifier),
@@ -127,7 +129,7 @@ async function startSignIn(req: Request, env: WebEnv) {
   return new Response(null, { status: 302, headers: { Location: gh.toString(), "Set-Cookie": setCookie(PENDING, await signPending(env.GITHUB_CLIENT_SECRET, state, verifier), 600), ...SECURITY } });
 }
 
-/** GET /callback/notas: GitHub sends the owner back; only the owner's account gets a session. */
+/** GET /callback with a "notas_" state: GitHub sends the owner back; only the owner's account gets a session. */
 export async function webCallback(req: Request, env: WebEnv, fetcher: typeof fetch = fetch): Promise<Response> {
   const params = new URL(req.url).searchParams;
   const pending = await verifyPending(env.GITHUB_CLIENT_SECRET, cookie(req, PENDING));
@@ -138,7 +140,7 @@ export async function webCallback(req: Request, env: WebEnv, fetcher: typeof fet
   const token = await fetcher("https://github.com/login/oauth/access_token", {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
-    body: JSON.stringify({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code, redirect_uri: new URL("/callback/notas", req.url).toString(), code_verifier: pending.verifier }),
+    body: JSON.stringify({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code, redirect_uri: new URL("/callback", req.url).toString(), code_verifier: pending.verifier }),
   }).then((r) => json<{ access_token?: string; error?: string }>(r));
   if (!token?.access_token) return text(`O login no GitHub falhou (${token?.error ?? "sem token"}). Abra /notas de novo.`, 400);
   const user = await fetcher("https://api.github.com/user", {
