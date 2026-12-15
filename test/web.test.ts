@@ -90,6 +90,17 @@ describe("/notas sign-in", () => {
   });
 });
 
+describe("home cards", () => {
+  it("builds a card per note: title from the first heading, summary from the first paragraph, a study prompt by folder", async () => {
+    const { noteCard } = await import("../src/web/pages");
+    const card = noteCard("estudos/csirt.md", "# CSIRT e resposta\n\nMatéria principal, <b>foco</b> em entrevistas.\n\n## Base");
+    expect(card).toContain("CSIRT e resposta");
+    expect(card).toContain("Matéria principal, &#60;b&#62;foco&#60;/b&#62; em entrevistas.");
+    expect(card).toContain('href="/notas/ver/estudos/csirt.md"');
+    expect(card).toMatch(/data-p="[^"]*estudos\/csirt\.md/);
+  });
+});
+
 describe("/notas pages", () => {
   let session = "";
   beforeAll(async () => {
@@ -106,7 +117,9 @@ describe("/notas pages", () => {
     expect(page).toContain('href="/notas/ver/projetos/acmecorp.md"');
     expect(page).toContain("&#60;b&#62;Maria");
     expect(res.headers.get("Cache-Control")).toBe("no-store");
-    expect(res.headers.get("Content-Security-Policy")).toContain("script-src 'none'");
+    // the only script is the copy button's, allowed by its hash: no inline or remote scripts
+    expect(res.headers.get("Content-Security-Policy")).toMatch(/script-src 'sha256-[A-Za-z0-9+/=]+'(;|$)/);
+    expect(res.headers.get("Content-Security-Policy")).not.toContain("unsafe-inline' ;");
     expect(res.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
   });
 
