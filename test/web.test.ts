@@ -47,14 +47,14 @@ describe("markdown rendering", () => {
 });
 
 describe("/notas sign-in", () => {
-  it("sends a visitor without a session to GitHub, back to /callback/notas", async () => {
+  it("sends a visitor without a session to GitHub, back to the registered /callback with a notas_ state", async () => {
     const res = await get("/notas");
     expect(res.status).toBe(302);
     const gh = new URL(res.headers.get("Location")!);
     expect(gh.origin + gh.pathname).toBe("https://github.com/login/oauth/authorize");
-    expect(gh.searchParams.get("redirect_uri")).toBe(`${BASE}/callback/notas`);
+    expect(gh.searchParams.get("redirect_uri")).toBe(`${BASE}/callback`); // GitHub OAuth apps accept only the registered callback
     expect(gh.searchParams.get("code_challenge_method")).toBe("S256");
-    expect(gh.searchParams.get("state")).toBeTruthy();
+    expect(gh.searchParams.get("state")).toMatch(/^notas_/);
     expect(cookieOf(res, "__Host-sb_oauth")).not.toBe("");
   });
 
@@ -66,7 +66,7 @@ describe("/notas sign-in", () => {
       return url.includes("access_token") ? Response.json({ access_token: "gh" }) : Response.json({ id: githubId, login: "x" });
     });
     try {
-      return await get(`/callback/notas?code=c&state=${encodeURIComponent(state)}`, cookieOf(start, "__Host-sb_oauth"));
+      return await get(`/callback?code=c&state=${encodeURIComponent(state)}`, cookieOf(start, "__Host-sb_oauth"));
     } finally {
       spy.mockRestore();
     }
@@ -86,7 +86,7 @@ describe("/notas sign-in", () => {
   });
 
   it("refuses a callback without the state cookie", async () => {
-    expect((await get("/callback/notas?code=c&state=abc")).status).toBe(400);
+    expect((await get("/callback?code=c&state=notas_abc")).status).toBe(400);
   });
 });
 
