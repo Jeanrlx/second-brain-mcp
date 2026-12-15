@@ -52,6 +52,9 @@ article{background:var(--card);border:1px solid var(--line);border-radius:12px;p
 article table{border-collapse:collapse;width:100%;display:block;overflow-x:auto}article th,article td{border:1px solid var(--line);padding:.35rem .6rem;text-align:left;vertical-align:top}
 article code{background:var(--soft);padding:.1rem .3rem;border-radius:4px;font-size:.9em}article pre{background:var(--soft);padding:1rem;border-radius:8px;overflow-x:auto}article pre code{padding:0}
 article blockquote{margin:0;padding-left:1rem;border-left:3px solid var(--line);color:var(--mut)}
+.acts{display:flex;gap:.5rem;flex-wrap:wrap}a.btn{text-decoration:none;font-size:.85rem;padding:.4rem .8rem}a.btn.ghost{background:transparent;color:var(--fg);border-color:var(--line)}a.btn.ghost:hover{border-color:var(--fg)}
+.card .pill{align-self:flex-start;margin:0}
+article details{margin:.35rem 0 .2rem}article summary{cursor:pointer;color:var(--mut);font-size:.88rem}article details[open] summary{margin-bottom:.25rem}
 .crumb{font-size:.9rem;color:var(--mut);margin-bottom:.8rem}.crumb a{color:var(--mut)}
 `;
 
@@ -163,6 +166,7 @@ const ICON = {
   brief: svg('<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/>'),
   bulb: svg('<path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>'),
   folder: svg('<path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+  play: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 9l5 3-5 3z"/>'),
   clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
 };
 const FOLDERS: Record<string, { title: string; tag: string; icon: string }> = {
@@ -198,6 +202,32 @@ export function noteCard(path: string, body: string) {
   return `<div class="card"><h3><a href="${esc(noteHref(path))}">${esc(title)}</a></h3><p>${esc(summary)}</p><span class="path">${esc(path)}</span><button type="button" data-p="${esc(studyPrompt(path, title))}">Copiar prompt de estudo</button></div>`;
 }
 
+/** The lesson page of a study note: the first claude.ai artifact link in it (nothing else is trusted). */
+export function lessonLink(body: string): string | null {
+  return body.match(/https:\/\/claude\.ai\/artifact\/[A-Za-z0-9_-]+/)?.[0] ?? null;
+}
+
+/** A card in "Aulas": title, summary, track, and two buttons (the lesson page and the note with the questions). */
+export function lessonCard(path: string, body: string) {
+  const link = lessonLink(body);
+  if (!link) return null;
+  const heading = body.match(/^#\s+(.+)$/m)?.[1]?.trim();
+  const title = heading ? plainText(heading) : noteTitle(path);
+  const para = body.split(/\n\s*\n/).map((b) => b.trim()).find((b) => b && !b.startsWith("#") && !b.startsWith("|")) ?? "";
+  let summary = plainText(para.replace(/^Promessa:\s*/i, ""));
+  if (summary.length > 150) summary = summary.slice(0, 147).replace(/\s+\S*$/, "") + "\u2026";
+  const parts = path.split("/");
+  const track = parts[0] === "estudos" && parts.length > 2 ? parts[1] : "";
+  const questions = (body.match(/^\d+\.\s/gm) ?? []).length;
+  return `<div class="card lesson">${track ? `<span class="pill">${esc(track)}</span>` : ""}<h3><a href="${esc(noteHref(path))}">${esc(title)}</a></h3><p>${esc(summary)}</p><div class="acts"><a class="btn" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Abrir aula</a><a class="btn ghost" href="${esc(noteHref(path))}">Resumo${questions ? ` e ${questions} perguntas` : ""}</a></div></div>`;
+}
+
+/** In the rendered note, the bold answer of each question (section "Perguntas") goes behind a click. */
+export function hideAnswers(html: string) {
+  return html.replace(/(<h2[^>]*>[^<]*Perguntas[^<]*<\/h2>)([\s\S]*?)(?=<h2|$)/i, (_m, h: string, sec: string) =>
+    h + sec.replace(/<li>([\s\S]*?)(<strong>[\s\S]*?)<\/li>/g, (_l, q: string, a: string) => `<li>${q}<details><summary>Ver resposta</summary>${a.trim()}</details></li>`));
+}
+
 /** Everything under /notas. */
 export async function webPages(req: Request, env: WebEnv, deps: WebDeps): Promise<Response> {
   if (req.method !== "GET") return text("Método não permitido", 405);
@@ -216,7 +246,9 @@ export async function webPages(req: Request, env: WebEnv, deps: WebDeps): Promis
     if (body === null) return page("Não encontrada", `<h1>Nota não encontrada</h1><p class="mut">${esc(path)}</p>`, "", 404);
     const folders = path.split("/").slice(0, -1);
     const crumb = `<div class="crumb"><a href="/notas">Notas</a>${folders.map((f) => ` / ${esc(f)}`).join("")} / ${esc(noteTitle(path))}</div>`;
-    return page(noteTitle(path), `${crumb}<article>${renderMarkdown(body, path)}</article>`, "", 200, true);
+    const link = lessonLink(body);
+    const open = link ? `<p><a class="btn" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Abrir a aula</a></p>` : "";
+    return page(noteTitle(path), `${crumb}${open}<article>${hideAnswers(renderMarkdown(body, path))}</article>`, "", 200, true);
   }
 
   if (url.pathname === "/notas/recentes") {
@@ -246,6 +278,8 @@ export async function webPages(req: Request, env: WebEnv, deps: WebDeps): Promis
     const folder = p.includes("/") ? p.split("/")[0] : "";
     groups.set(folder, [...(groups.get(folder) ?? []), noteCard(p, bodies[i] ?? "")]);
   });
+  const lessons = paths.map((p, i) => lessonCard(p, bodies[i] ?? "")).filter((c): c is string => !!c);
+  const lessonSec = lessons.length ? `<div class="sec">${ICON.play}<span class="tag">aulas</span><h2>Aulas (${lessons.length})</h2></div><div class="grid">${lessons.join("")}</div>` : "";
   const order = (f: string) => { const i = FOLDER_ORDER.indexOf(f); return i < 0 ? FOLDER_ORDER.length : i; };
   const sections = [...groups.entries()]
     .sort(([a], [b]) => order(a) - order(b) || a.localeCompare(b))
@@ -264,7 +298,7 @@ export async function webPages(req: Request, env: WebEnv, deps: WebDeps): Promis
     .join("");
   return page(
     "Notas",
-    `<h1>Meu Second Brain</h1><p class="lead">${paths.length} notas. Cada card é uma nota; o botão copia um prompt pra estudar com IA.</p><div class="steps">${steps}</div>
+    `<h1>Meu Second Brain</h1><p class="lead">${paths.length} notas. Cada card é uma nota; o botão copia um prompt pra estudar com IA.</p><div class="steps">${steps}</div>${lessonSec}
 <div class="sec">${ICON.clock}<span class="tag">agora</span><h2>Mudanças recentes</h2></div><ul class="list recent">${changeItems(changes) || '<li class="mut">Nada ainda.</li>'}<li><a href="/notas/recentes">Ver todas \u2192</a></li></ul>${sections}`,
   );
 }
